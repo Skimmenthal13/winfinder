@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import CoreServices
+import UniformTypeIdentifiers
 
 // MARK: - FileItem
 
@@ -12,6 +13,24 @@ nonisolated struct FileItem: Identifiable, Sendable {
     let size: Int64
     let isDirectory: Bool
     var relativePath: String? = nil   // set during recursive search; nil = direct child
+    var creationDate: Date = .distantPast
+
+    /// Localized file type for the "Type" column ("Folder", "PDF document"…).
+    var kind: String { FileItem.kind(name: name, isDirectory: isDirectory) }
+
+    nonisolated(unsafe) private static let kindCache = NSCache<NSString, NSString>()
+
+    static func kind(name: String, isDirectory: Bool) -> String {
+        let ext = (name as NSString).pathExtension.lowercased()
+        if isDirectory && ext.isEmpty { return String(localized: "Folder") }
+        let key = (isDirectory ? "dir:" : "") + ext as NSString
+        if let cached = kindCache.object(forKey: key) { return cached as String }
+        let type = ext.isEmpty ? nil : UTType(filenameExtension: ext)
+        let value = type?.localizedDescription
+            ?? (ext.isEmpty ? String(localized: "Document") : ext.uppercased())
+        kindCache.setObject(value as NSString, forKey: key)
+        return value
+    }
 
     var displayName: String { name.replacingOccurrences(of: ":", with: "/") }
 
@@ -239,7 +258,7 @@ final class FileExplorerModel {
         let url = URL(fileURLWithPath: currentPath)
         guard let contents = try? fm.contentsOfDirectory(
             at: url,
-            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isDirectoryKey],
+            includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey, .isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else {
             items = []
@@ -249,14 +268,15 @@ final class FileExplorerModel {
         }
         items = contents.compactMap { fileURL -> FileItem? in
             guard let rv = try? fileURL.resourceValues(forKeys: [
-                .contentModificationDateKey, .fileSizeKey, .isDirectoryKey
+                .contentModificationDateKey, .creationDateKey, .fileSizeKey, .isDirectoryKey
             ]) else { return nil }
             return FileItem(
                 url: fileURL,
                 name: fileURL.lastPathComponent,
                 modificationDate: rv.contentModificationDate ?? .distantPast,
                 size: Int64(rv.fileSize ?? 0),
-                isDirectory: rv.isDirectory ?? false
+                isDirectory: rv.isDirectory ?? false,
+                creationDate: rv.creationDate ?? .distantPast
             )
         }
         // Keep recursive selections only while their files still exist.
@@ -330,7 +350,7 @@ final class FileExplorerModel {
         isCancelled: () -> Bool
     ) -> (items: [FileItem], truncated: Bool) {
         let baseURL = URL(fileURLWithPath: basePath)
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .isDirectoryKey]
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .creationDateKey, .fileSizeKey, .isDirectoryKey]
         guard let enumerator = FileManager().enumerator(
             at: baseURL,
             includingPropertiesForKeys: Array(keys),
@@ -365,7 +385,8 @@ final class FileExplorerModel {
                 modificationDate: rv.contentModificationDate ?? .distantPast,
                 size: Int64(rv.fileSize ?? 0),
                 isDirectory: rv.isDirectory ?? false,
-                relativePath: relativePath
+                relativePath: relativePath,
+                creationDate: rv.creationDate ?? .distantPast
             ))
         }
         return (results, truncated)

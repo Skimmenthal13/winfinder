@@ -107,3 +107,14 @@
 "First 500 results — refine your search" = "First 500 results — refine your search";
 "Cannot transfer a folder into itself." = "Cannot transfer a folder into itself.";
 "These files are already being moved." = "These files are already being moved.";
+
+/* Sidebar folder tree */
+"Folders" = "Folders";
+
+/* File list columns (extra) */
+"Type" = "Type";
+"Date Created" = "Date Created";
+"Size Column to Fit" = "Size Column to Fit";
+"Size All Columns to Fit" = "Size All Columns to Fit";
+"Reset Columns" = "Reset Columns";
+"Document" = "Document";

@@ -338,3 +338,124 @@ struct FileExplorerTests {
     }
 
 }
+
+@Suite
+@MainActor
+struct FolderTreeTests {
+    private func fixture() throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let fm = FileManager.default
+        for dir in ["b/inner/deep", "a", ".hidden/sub", "Pkg.app/Contents"] {
+            try fm.createDirectory(at: root.appendingPathComponent(dir), withIntermediateDirectories: true)
+        }
+        try Data("x".utf8).write(to: root.appendingPathComponent("file.txt"))
+        return root
+    }
+
+    @Test func expandListsOnlyVisibleSubfoldersSorted() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tree = FolderTree()
+        let roots = [FolderTree.Root(name: "R", icon: "folder", path: root.path)]
+
+        tree.expand(tree.rows(for: roots)[0])
+        let rows = tree.rows(for: roots)
+        // No files, no hidden folders, no packages.
+        #expect(rows.map(\.name) == ["R", "a", "b"])
+        #expect(rows.map(\.depth) == [0, 1, 1])
+        #expect(rows[0].isExpanded)
+    }
+
+    @Test func revealExpandsAncestorsUnderClosestRoot() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tree = FolderTree()
+        let inner = root.appendingPathComponent("b/inner")
+        let roots = [
+            FolderTree.Root(name: "Disk", icon: "internaldrive", path: "/"),
+            FolderTree.Root(name: "R", icon: "folder", path: root.path),
+        ]
+
+        let id = tree.reveal(inner.appendingPathComponent("deep").path, roots: roots)
+        #expect(id == FolderTree.nodeID(root: root.path, path: inner.appendingPathComponent("deep").path))
+
+        let rows = tree.rows(for: roots).filter { $0.root == root.path }
+        #expect(rows.map(\.name) == ["R", "a", "b", "inner", "deep"])
+        #expect(rows.last?.depth == 3)
+        #expect(rows.last?.isExpanded == false)
+    }
+
+    @Test func revealShowsVisitedHiddenFolder() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tree = FolderTree()
+        let roots = [FolderTree.Root(name: "R", icon: "folder", path: root.path)]
+
+        tree.reveal(root.appendingPathComponent(".hidden/sub").path, roots: roots)
+        let names = tree.rows(for: roots).map(\.name)
+        #expect(names.contains(".hidden"))
+        #expect(names.contains("sub"))
+    }
+
+    @Test func refreshPicksUpNewFolders() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tree = FolderTree()
+        let roots = [FolderTree.Root(name: "R", icon: "folder", path: root.path)]
+        tree.expand(tree.rows(for: roots)[0])
+
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("c"), withIntermediateDirectories: false)
+        tree.refresh(root.path)
+        #expect(tree.rows(for: roots).map(\.name) == ["R", "a", "b", "c"])
+    }
+}
+
+@Suite
+@MainActor
+struct ColumnLayoutTests {
+    private func defaults() -> UserDefaults {
+        let name = "winfinder.tests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        return d
+    }
+
+    @Test func defaultsShowNameDateAndSize() {
+        let layout = ColumnLayout(defaults: defaults())
+        #expect(layout.fixedColumns == [.dateModified, .size])
+        #expect(layout.width(.dateModified) == 160)
+    }
+
+    @Test func widthIsClampedAndNameKeepsRoom() {
+        let layout = ColumnLayout(defaults: defaults())
+        layout.setWidth(.size, 10)
+        #expect(layout.width(.size) == FileColumn.minWidth)
+        // 600 total: date 160 + name 120 leaves at most 320 for size.
+        layout.setWidth(.size, 1000, totalWidth: 600)
+        #expect(layout.width(.size) == 320)
+    }
+
+    @Test func visibilityAndWidthsPersist() {
+        let d = defaults()
+        let layout = ColumnLayout(defaults: d)
+        layout.setVisible(.type, true)
+        layout.setVisible(.size, false)
+        layout.setVisible(.name, false)          // Name can't be hidden
+        layout.setWidth(.type, 200)
+
+        let reloaded = ColumnLayout(defaults: d)
+        #expect(reloaded.isVisible(.name))
+        #expect(reloaded.fixedColumns == [.dateModified, .type])
+        #expect(reloaded.width(.type) == 200)
+
+        reloaded.reset()
+        #expect(reloaded.fixedColumns == [.dateModified, .size])
+        #expect(reloaded.width(.type) == 140)
+    }
+
+    @Test func kindDescribesFoldersAndFiles() {
+        #expect(FileItem.kind(name: "Docs", isDirectory: true) == String(localized: "Folder"))
+        #expect(!FileItem.kind(name: "a.pdf", isDirectory: false).isEmpty)
+        #expect(FileItem.kind(name: "a.pdf", isDirectory: false) != FileItem.kind(name: "b.zip", isDirectory: false))
+    }
+}

@@ -107,3 +107,14 @@
 "First 500 results — refine your search" = "前 500 条结果 — 请缩小搜索范围";
 "Cannot transfer a folder into itself." = "无法将文件夹传输到其自身内部。";
 "These files are already being moved." = "这些文件已在移动中。";
+
+/* Sidebar folder tree */
+"Folders" = "文件夹";
+
+/* File list columns (extra) */
+"Type" = "类型";
+"Date Created" = "创建日期";
+"Size Column to Fit" = "调整列宽以适合";
+"Size All Columns to Fit" = "调整所有列宽以适合";
+"Reset Columns" = "重置列";
+"Document" = "文稿";

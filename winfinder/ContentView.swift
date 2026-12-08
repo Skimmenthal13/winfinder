@@ -71,8 +71,8 @@ struct FileListView: View {
         return f
     }()
 
-    private let dateColumnWidth: CGFloat = 160
-    private let sizeColumnWidth: CGFloat = 90
+    @State private var columns = ColumnLayout.shared
+    @State private var headerWidth: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -288,20 +288,83 @@ struct FileListView: View {
 
     private var columnHeader: some View {
         HStack(spacing: 0) {
-            headerButton("Name", key: "name")
-            Divider().frame(height: 14)
-            headerButton("Date Modified", key: "date")
-                .frame(width: dateColumnWidth)
-            Divider().frame(height: 14)
-            headerButton("Size", key: "size")
-                .frame(width: sizeColumnWidth)
+            headerButton(.name)
+                .contextMenu { columnMenu(for: .name) }
+            ForEach(columns.fixedColumns) { column in
+                ColumnResizeHandle(
+                    currentWidth: { columns.width(column) },
+                    onResize: { columns.setWidth(column, $0, totalWidth: headerWidth) },
+                    onFit: { fitColumn(column) }
+                )
+                headerButton(column)
+                    .frame(width: columns.width(column))
+                    .contextMenu { columnMenu(for: column) }
+            }
         }
         .frame(height: 26)
         .background(Color(NSColor.controlBackgroundColor))
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { headerWidth = geo.size.width }
+                .onChange(of: geo.size.width) { _, width in headerWidth = width }
+        })
     }
 
-    private func headerButton(_ title: String, key: String) -> some View {
-        Button {
+    /// Right-click menu of the column header, as in Windows Explorer.
+    @ViewBuilder
+    private func columnMenu(for column: FileColumn) -> some View {
+        Button("Size Column to Fit") { fitColumn(column) }
+            .disabled(column == .name)
+        Button("Size All Columns to Fit") {
+            columns.fixedColumns.forEach(fitColumn)
+        }
+        Divider()
+        ForEach(FileColumn.allCases) { col in
+            Toggle(col.title, isOn: Binding(
+                get: { columns.isVisible(col) },
+                set: { show in
+                    columns.setVisible(col, show)
+                    if !show && sortKey == col.sortKey {
+                        sortKey = FileColumn.name.sortKey
+                        sortAscending = true
+                        applySort()
+                    }
+                }
+            ))
+            .disabled(col == .name)
+        }
+        Divider()
+        Button("Reset Columns") {
+            columns.reset()
+            if !columns.isVisible(FileColumn(rawValue: sortKey) ?? .name) {
+                sortKey = FileColumn.name.sortKey
+                sortAscending = true
+                applySort()
+            }
+        }
+    }
+
+    private func fitColumn(_ column: FileColumn) {
+        guard column != .name else { return }
+        let values = model.displayed.map { cellText(column, for: $0) }
+        columns.setWidth(column, ColumnFit.width(title: column.titleString, values: values),
+                         totalWidth: headerWidth)
+    }
+
+    private func cellText(_ column: FileColumn, for item: FileItem) -> String {
+        switch column {
+        case .name:         item.displayName
+        case .dateModified: Self.dateFmt.string(from: item.modificationDate)
+        case .dateCreated:  item.creationDate == .distantPast
+                                ? "" : Self.dateFmt.string(from: item.creationDate)
+        case .type:         item.kind
+        case .size:         item.sizeFormatted
+        }
+    }
+
+    private func headerButton(_ column: FileColumn) -> some View {
+        let key = column.sortKey
+        return Button {
             if sortKey == key {
                 sortAscending.toggle()
             } else {
@@ -311,7 +374,8 @@ struct FileListView: View {
             applySort()
         } label: {
             HStack(spacing: 3) {
-                Text(title)
+                Text(column.title)
+                    .lineLimit(1)
                     .font(.caption)
                     .fontWeight(.medium)
                 if sortKey == key {
@@ -321,7 +385,7 @@ struct FileListView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(maxWidth: key == "name" ? .infinity : nil, alignment: .leading)
+            .frame(maxWidth: column == .name ? .infinity : nil, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -329,11 +393,13 @@ struct FileListView: View {
 
     private func applySort() {
         let order: SortOrder = sortAscending ? .forward : .reverse
-        switch sortKey {
-        case "name": model.sort(using: [KeyPathComparator(\.name, order: order)])
-        case "date": model.sort(using: [KeyPathComparator(\.modificationDate, order: order)])
-        case "size": model.sort(using: [KeyPathComparator(\.size, order: order)])
-        default: break
+        switch FileColumn(rawValue: sortKey) ?? .name {
+        case .name:         model.sort(using: [KeyPathComparator(\.name, order: order)])
+        case .dateModified: model.sort(using: [KeyPathComparator(\.modificationDate, order: order)])
+        case .dateCreated:  model.sort(using: [KeyPathComparator(\.creationDate, order: order)])
+        case .type:         model.sort(using: [KeyPathComparator(\.kind, order: order),
+                                               KeyPathComparator(\.name)])
+        case .size:         model.sort(using: [KeyPathComparator(\.size, order: order)])
         }
     }
 
@@ -358,13 +424,15 @@ struct FileListView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Text(Self.dateFmt.string(from: item.modificationDate))
-                    .foregroundStyle(.secondary)
-                    .frame(width: dateColumnWidth, alignment: .leading)
-
-                Text(item.sizeFormatted)
-                    .foregroundStyle(.secondary)
-                    .frame(width: sizeColumnWidth, alignment: .trailing)
+                ForEach(columns.fixedColumns) { column in
+                    Color.clear.frame(width: 1)   // matches the header divider
+                    Text(cellText(column, for: item))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(column == .type ? .tail : .middle)
+                        .padding(.horizontal, 8)
+                        .frame(width: columns.width(column), alignment: column.alignment)
+                }
             }
             .contentShape(Rectangle())
             .onTapGesture {

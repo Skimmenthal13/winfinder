@@ -107,3 +107,14 @@
 "First 500 results — refine your search" = "Valiny 500 voalohany — ferano ny fikarohana";
 "Cannot transfer a folder into itself." = "Tsy azo afindra ao anatiny ny lahatahiry.";
 "These files are already being moved." = "Efa afindra ireo rakitra ireo.";
+
+/* Sidebar folder tree */
+"Folders" = "Folder";
+
+/* File list columns (extra) */
+"Type" = "Karazany";
+"Date Created" = "Daty namoronana";
+"Size Column to Fit" = "Ampifanaraho ny tsanganana";
+"Size All Columns to Fit" = "Ampifanaraho ny tsanganana rehetra";
+"Reset Columns" = "Averina ny tsanganana";
+"Document" = "Antontan-taratasy";

@@ -107,3 +107,14 @@
 "First 500 results — refine your search" = "Primeros 500 resultados — afina la búsqueda";
 "Cannot transfer a folder into itself." = "No se puede transferir una carpeta dentro de sí misma.";
 "These files are already being moved." = "Estos archivos ya se están moviendo.";
+
+/* Sidebar folder tree */
+"Folders" = "Carpetas";
+
+/* File list columns (extra) */
+"Type" = "Tipo";
+"Date Created" = "Fecha de creación";
+"Size Column to Fit" = "Ajustar columna";
+"Size All Columns to Fit" = "Ajustar todas las columnas";
+"Reset Columns" = "Restablecer columnas";
+"Document" = "Documento";
